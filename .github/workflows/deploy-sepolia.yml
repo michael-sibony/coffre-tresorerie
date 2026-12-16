@@ -1,0 +1,58 @@
+name: Déploiement Sepolia
+
+# Lancement manuel : gh workflow run deploy-sepolia.yml
+# Secret requis : DEPLOYER_PRIVATE_KEY (clé de test, créditée en ETH Sepolia).
+on:
+  workflow_dispatch:
+    inputs:
+      timelock_delay:
+        description: "Délai du timelock en secondes"
+        default: "3600"
+
+permissions:
+  contents: write
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: sepolia
+    defaults:
+      run:
+        working-directory: contracts
+    env:
+      SEPOLIA_RPC_URL: https://ethereum-sepolia-rpc.publicnode.com
+      DEPLOYER_PRIVATE_KEY: ${{ secrets.DEPLOYER_PRIVATE_KEY }}
+      TIMELOCK_DELAY: ${{ inputs.timelock_delay }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: stable
+      - run: ./deps.sh
+      - run: forge test
+      - name: Déploiement
+        run: forge script script/Deploy.s.sol --rpc-url "$SEPOLIA_RPC_URL" --broadcast --slow
+      - name: Vérification du code source sur Sourcify
+        continue-on-error: true
+        run: |
+          d=deployments/11155111.json
+          token=$(jq -r .token "$d"); timelock=$(jq -r .timelock "$d"); vault=$(jq -r .vault "$d"); op=$(jq -r .operator "$d")
+          delay=$(jq -r .timelockDelay "$d")
+          forge verify-contract --chain sepolia --verifier sourcify "$token" src/TestEuro.sol:TestEuro \
+            --constructor-args "$(cast abi-encode 'c(address,uint256)' "$op" 50000000000000)"
+          forge verify-contract --chain sepolia --verifier sourcify "$vault" src/TreasuryVault.sol:TreasuryVault \
+            --constructor-args "$(cast abi-encode 'c(address,address,address,uint256)' "$token" "$timelock" "$op" 1000000000000)"
+          forge verify-contract --chain sepolia --verifier sourcify "$timelock" \
+            lib/openzeppelin-contracts/contracts/governance/TimelockController.sol:TimelockController \
+            --constructor-args "$(cast abi-encode 'c(uint256,address[],address[],address)' "$delay" "[$op]" "[$op]" 0x0000000000000000000000000000000000000000)"
+      - name: Enregistrement des adresses
+        run: |
+          git config user.name "Michael Sibony"
+          git config user.email "207938772+michael-sibony@users.noreply.github.com"
+          git add deployments/11155111.json
+          git commit -m "Enregistre les adresses du déploiement Sepolia"
+          git push
+      - uses: actions/upload-artifact@v4
+        with:
+          name: diffusion-sepolia
+          path: contracts/broadcast
