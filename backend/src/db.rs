@@ -242,29 +242,26 @@ fn event_from_row(r: &sqlx::sqlite::SqliteRow) -> EventRow {
     }
 }
 
-const EVENT_COLUMNS: &str =
-    "tx_hash, log_index, block_number, kind, account, counterparty, assets, shares";
-
 pub async fn latest_events(pool: &SqlitePool, limit: u32) -> Result<Vec<EventRow>> {
-    let sql = format!(
-        "SELECT {EVENT_COLUMNS} FROM events ORDER BY block_number DESC, log_index DESC LIMIT ?"
-    );
-    let rows = sqlx::query(&sql)
-        .bind(i64::from(limit))
-        .fetch_all(pool)
-        .await?;
+    let rows = sqlx::query(
+        "SELECT tx_hash, log_index, block_number, kind, account, counterparty, assets, shares
+         FROM events ORDER BY block_number DESC, log_index DESC LIMIT ?",
+    )
+    .bind(i64::from(limit))
+    .fetch_all(pool)
+    .await?;
     Ok(rows.iter().map(event_from_row).collect())
 }
 
 pub async fn events_for(pool: &SqlitePool, account: &str, limit: u32) -> Result<Vec<EventRow>> {
-    let sql = format!(
-        "SELECT {EVENT_COLUMNS} FROM events WHERE account = ? ORDER BY block_number DESC, log_index DESC LIMIT ?"
-    );
-    let rows = sqlx::query(&sql)
-        .bind(account)
-        .bind(i64::from(limit))
-        .fetch_all(pool)
-        .await?;
+    let rows = sqlx::query(
+        "SELECT tx_hash, log_index, block_number, kind, account, counterparty, assets, shares
+         FROM events WHERE account = ? ORDER BY block_number DESC, log_index DESC LIMIT ?",
+    )
+    .bind(account)
+    .bind(i64::from(limit))
+    .fetch_all(pool)
+    .await?;
     Ok(rows.iter().map(event_from_row).collect())
 }
 
