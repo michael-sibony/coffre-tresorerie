@@ -61,7 +61,7 @@ pub async fn connect(url: &str) -> Result<SqlitePool> {
 }
 
 pub async fn migrate(pool: &SqlitePool) -> Result<()> {
-    for statement in SCHEMA {
+    for &statement in SCHEMA {
         sqlx::query(statement).execute(pool).await?;
     }
     Ok(())
