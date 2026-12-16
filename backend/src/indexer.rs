@@ -77,12 +77,24 @@ pub fn decode(log: &RawLog, topics: &Topics) -> Result<Option<Decoded>> {
         return Ok(None);
     };
     let topic_at = |i: usize| -> Result<String> {
-        let t = log.topics.get(i).with_context(|| format!("sujet {i} manquant"))?;
+        let t = log
+            .topics
+            .get(i)
+            .with_context(|| format!("sujet {i} manquant"))?;
         word_to_address(t)
     };
     let words = data_words(&log.data)?;
-    let word = |i: usize| -> Result<U256> { words.get(i).copied().with_context(|| format!("mot {i} manquant")) };
-    let base = |kind: &str, account: String, counterparty: Option<String>, assets: U256, shares: Option<U256>| {
+    let word = |i: usize| -> Result<U256> {
+        words
+            .get(i)
+            .copied()
+            .with_context(|| format!("mot {i} manquant"))
+    };
+    let base = |kind: &str,
+                account: String,
+                counterparty: Option<String>,
+                assets: U256,
+                shares: Option<U256>| {
         EventRow {
             tx_hash: log.tx_hash.clone(),
             log_index: log.log_index,
@@ -97,10 +109,22 @@ pub fn decode(log: &RawLog, topics: &Topics) -> Result<Option<Decoded>> {
 
     let decoded = if *topic0 == topics.deposit {
         // Deposit(sender indexé, owner indexé, assets, shares)
-        Decoded::Event(base("depot", topic_at(2)?, Some(topic_at(1)?), word(0)?, Some(word(1)?)))
+        Decoded::Event(base(
+            "depot",
+            topic_at(2)?,
+            Some(topic_at(1)?),
+            word(0)?,
+            Some(word(1)?),
+        ))
     } else if *topic0 == topics.withdraw {
         // Withdraw(sender indexé, receiver indexé, owner indexé, assets, shares)
-        Decoded::Event(base("retrait", topic_at(3)?, Some(topic_at(2)?), word(0)?, Some(word(1)?)))
+        Decoded::Event(base(
+            "retrait",
+            topic_at(3)?,
+            Some(topic_at(2)?),
+            word(0)?,
+            Some(word(1)?),
+        ))
     } else if *topic0 == topics.yield_ {
         // YieldDistributed(from indexé, amount, totalAssetsAfter)
         Decoded::Event(base("rendement", topic_at(1)?, None, word(0)?, None))
@@ -172,7 +196,10 @@ impl<C: Chain> Indexer<C> {
 
         let mut tx = self.pool.begin().await?;
         let mut events = 0;
-        for log in logs.iter().filter(|l| !l.removed && l.address == self.cfg.vault) {
+        for log in logs
+            .iter()
+            .filter(|l| !l.removed && l.address == self.cfg.vault)
+        {
             match decode(log, &self.topics)? {
                 Some(Decoded::Event(e)) => {
                     db::insert_event(&mut tx, &e, &log.block_hash).await?;
@@ -197,18 +224,21 @@ impl<C: Chain> Indexer<C> {
 
     async fn rewind(&self, reorged_at: u64) -> Result<Tick> {
         let target = reorged_at.saturating_sub(self.cfg.rewind_depth);
-        warn!(bloc = reorged_at, retour = target, "réorganisation détectée");
+        warn!(
+            bloc = reorged_at,
+            retour = target,
+            "réorganisation détectée"
+        );
         let mut tx = self.pool.begin().await?;
         db::delete_after(&mut tx, target).await?;
         if target < self.cfg.start_block {
             db::clear_checkpoint(&mut tx).await?;
             db::delete_after(&mut tx, 0).await?;
         } else {
-            let hash = self
-                .chain
-                .block_hash(target)
-                .await?
-                .with_context(|| format!("bloc {target} introuvable pendant le retour arrière"))?;
+            let hash =
+                self.chain.block_hash(target).await?.with_context(|| {
+                    format!("bloc {target} introuvable pendant le retour arrière")
+                })?;
             db::set_checkpoint(
                 &mut tx,
                 &Checkpoint {
@@ -235,8 +265,17 @@ impl<C: Chain> Indexer<C> {
         };
         let share_decimals = read("decimals()", None).await?.low_u32();
         let asset_raw = self.chain.call(vault, &abi::selector("asset()")).await?;
-        let asset = word_to_address(&format!("0x{}", hex::encode(asset_raw.get(..32).unwrap_or_default())))?;
-        let asset_decimals = decode_u256(&self.chain.call(&asset, &abi::selector("decimals()")).await?)?.low_u32();
+        let asset = word_to_address(&format!(
+            "0x{}",
+            hex::encode(asset_raw.get(..32).unwrap_or_default())
+        ))?;
+        let asset_decimals = decode_u256(
+            &self
+                .chain
+                .call(&asset, &abi::selector("decimals()"))
+                .await?,
+        )?
+        .low_u32();
         let total_assets = read("totalAssets()", None).await?;
         let total_supply = read("totalSupply()", None).await?;
         let block_number = self.chain.block_number().await?;
@@ -265,7 +304,9 @@ impl<C: Chain> Indexer<C> {
                     continue;
                 }
                 Ok(Tick::UpToDate { .. }) => {}
-                Err(err) => warn!(erreur = %err, "passage d'indexation en échec, nouvel essai plus tard"),
+                Err(err) => {
+                    warn!(erreur = %err, "passage d'indexation en échec, nouvel essai plus tard")
+                }
             }
             if let Err(err) = self.refresh_state().await {
                 warn!(erreur = %err, "lecture de l'état du coffre en échec");

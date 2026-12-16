@@ -105,11 +105,22 @@ fn pad(addr: &str) -> String {
     format!("0x{:0>64}", &addr[2..])
 }
 
-fn deposit_log(chain: &FakeChain, block: u64, tx: &str, owner: &str, assets: u64, shares: u64) -> RawLog {
+fn deposit_log(
+    chain: &FakeChain,
+    block: u64,
+    tx: &str,
+    owner: &str,
+    assets: u64,
+    shares: u64,
+) -> RawLog {
     RawLog {
         address: VAULT.into(),
         topics: vec![abi::topic(abi::SIG_DEPOSIT), pad(owner), pad(owner)],
-        data: format!("0x{}{}", encode_u256(U256::from(assets)), encode_u256(U256::from(shares))),
+        data: format!(
+            "0x{}{}",
+            encode_u256(U256::from(assets)),
+            encode_u256(U256::from(shares))
+        ),
         block_number: block,
         block_hash: chain.log_hash(block),
         tx_hash: tx.into(),
@@ -152,16 +163,47 @@ async fn setup(rewind_depth: u64) -> (FakeChain, Indexer<FakeChain>, sqlx::Sqlit
 async fn indexe_seulement_les_blocs_confirmes() {
     let (chain, indexer, pool) = setup(4).await;
     chain.set_head(20);
-    chain.push(deposit_log(&chain, 12, "0xt1", ALICE, 1_000_000_000, 1_000_000_000_000_000));
-    chain.push(deposit_log(&chain, 16, "0xt2", ALICE, 2_000_000, 2_000_000_000_000));
+    chain.push(deposit_log(
+        &chain,
+        12,
+        "0xt1",
+        ALICE,
+        1_000_000_000,
+        1_000_000_000_000_000,
+    ));
+    chain.push(deposit_log(
+        &chain,
+        16,
+        "0xt2",
+        ALICE,
+        2_000_000,
+        2_000_000_000_000,
+    ));
 
     let tick = indexer.tick().await.unwrap();
-    assert_eq!(tick, Tick::Indexed { from: 10, to: 14, events: 1 });
-    assert_eq!(indexer.tick().await.unwrap(), Tick::UpToDate { safe_head: 14 });
+    assert_eq!(
+        tick,
+        Tick::Indexed {
+            from: 10,
+            to: 14,
+            events: 1
+        }
+    );
+    assert_eq!(
+        indexer.tick().await.unwrap(),
+        Tick::UpToDate { safe_head: 14 }
+    );
 
     chain.set_head(30);
     let tick = indexer.tick().await.unwrap();
-    assert_eq!(tick, Tick::Indexed { from: 15, to: 24, events: 1 });
+    assert_eq!(
+        tick,
+        Tick::Indexed {
+            from: 15,
+            to: 24,
+            events: 1
+        }
+    );
     assert_eq!(db::latest_events(&pool, 10).await.unwrap().len(), 2);
 }
 
@@ -169,18 +211,42 @@ async fn indexe_seulement_les_blocs_confirmes() {
 async fn revient_en_arriere_apres_une_reorganisation() {
     let (chain, indexer, pool) = setup(4).await;
     chain.set_head(20);
-    chain.push(deposit_log(&chain, 12, "0xancien", ALICE, 1_000_000, 1_000_000_000_000));
+    chain.push(deposit_log(
+        &chain,
+        12,
+        "0xancien",
+        ALICE,
+        1_000_000,
+        1_000_000_000_000,
+    ));
     indexer.tick().await.unwrap();
-    assert_eq!(db::latest_events(&pool, 10).await.unwrap()[0].tx_hash, "0xancien");
+    assert_eq!(
+        db::latest_events(&pool, 10).await.unwrap()[0].tx_hash,
+        "0xancien"
+    );
 
     // La branche change à partir du bloc 11 : l'ancien dépôt disparaît, un autre le remplace.
     chain.reorg(11, "b", vec![]);
-    chain.push(deposit_log(&chain, 13, "0xnouveau", ALICE, 3_000_000, 3_000_000_000_000));
+    chain.push(deposit_log(
+        &chain,
+        13,
+        "0xnouveau",
+        ALICE,
+        3_000_000,
+        3_000_000_000_000,
+    ));
 
     assert_eq!(indexer.tick().await.unwrap(), Tick::Rewound { to: 10 });
     assert!(db::latest_events(&pool, 10).await.unwrap().is_empty());
 
-    assert_eq!(indexer.tick().await.unwrap(), Tick::Indexed { from: 11, to: 14, events: 1 });
+    assert_eq!(
+        indexer.tick().await.unwrap(),
+        Tick::Indexed {
+            from: 11,
+            to: 14,
+            events: 1
+        }
+    );
     let events = db::latest_events(&pool, 10).await.unwrap();
     assert_eq!(events.len(), 1);
     assert_eq!(events[0].tx_hash, "0xnouveau");
@@ -190,20 +256,41 @@ async fn revient_en_arriere_apres_une_reorganisation() {
 async fn reorganisation_plus_profonde_que_le_debut_repart_de_zero() {
     let (chain, indexer, pool) = setup(64).await;
     chain.set_head(20);
-    chain.push(deposit_log(&chain, 12, "0xt1", ALICE, 1_000_000, 1_000_000_000_000));
+    chain.push(deposit_log(
+        &chain,
+        12,
+        "0xt1",
+        ALICE,
+        1_000_000,
+        1_000_000_000_000,
+    ));
     indexer.tick().await.unwrap();
 
     chain.reorg(10, "c", vec![]);
     assert_eq!(indexer.tick().await.unwrap(), Tick::Rewound { to: 0 });
     assert!(db::checkpoint(&pool).await.unwrap().is_none());
-    assert_eq!(indexer.tick().await.unwrap(), Tick::Indexed { from: 10, to: 14, events: 0 });
+    assert_eq!(
+        indexer.tick().await.unwrap(),
+        Tick::Indexed {
+            from: 10,
+            to: 14,
+            events: 0
+        }
+    );
 }
 
 #[tokio::test]
 async fn rejouer_les_memes_blocs_ne_cree_pas_de_doublon() {
     let (chain, indexer, pool) = setup(4).await;
     chain.set_head(20);
-    chain.push(deposit_log(&chain, 12, "0xt1", ALICE, 1_000_000, 1_000_000_000_000));
+    chain.push(deposit_log(
+        &chain,
+        12,
+        "0xt1",
+        ALICE,
+        1_000_000,
+        1_000_000_000_000,
+    ));
     indexer.tick().await.unwrap();
 
     // Même branche, mais le point de reprise est forcé en arrière : les blocs 11 à 14 sont relus.
@@ -237,7 +324,14 @@ async fn get(app: axum::Router, uri: &str) -> (StatusCode, Value) {
 async fn api_de_bout_en_bout() {
     let (chain, indexer, pool) = setup(4).await;
     chain.set_head(20);
-    chain.push(deposit_log(&chain, 12, "0xt1", ALICE, 25_000_000_000, 25_000_000_000_000_000));
+    chain.push(deposit_log(
+        &chain,
+        12,
+        "0xt1",
+        ALICE,
+        25_000_000_000,
+        25_000_000_000_000_000,
+    ));
     chain.push(mint_log(&chain, 12, "0xt1", ALICE, 25_000_000_000_000_000));
     indexer.tick().await.unwrap();
     let app = api::router(AppState {
@@ -264,7 +358,11 @@ async fn api_de_bout_en_bout() {
     assert_eq!(events[0]["type_operation"], "depot");
     assert_eq!(events[0]["montant"], "25000.000000");
 
-    let (status, pos) = get(app.clone(), &format!("/positions/{}", ALICE.to_uppercase().replace("0X", "0x"))).await;
+    let (status, pos) = get(
+        app.clone(),
+        &format!("/positions/{}", ALICE.to_uppercase().replace("0X", "0x")),
+    )
+    .await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(pos["parts"], "25000.000000000000");
     assert_eq!(pos["valeur_estimee"], "25019.999999");

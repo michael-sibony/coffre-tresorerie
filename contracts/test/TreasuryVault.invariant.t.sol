@@ -126,8 +126,7 @@ contract TreasuryVaultInvariantTest is Test {
     /// @notice Rien ne sort qui ne soit entré : dépôts plus rendement couvrent les retraits et l'encours.
     function invariant_ComptabiliteFermee() public view {
         assertEq(
-            handler.totalDeposited() + handler.totalYield(),
-            handler.totalWithdrawn() + teur.balanceOf(address(vault))
+            handler.totalDeposited() + handler.totalYield(), handler.totalWithdrawn() + teur.balanceOf(address(vault))
         );
     }
 }

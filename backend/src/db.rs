@@ -52,7 +52,10 @@ pub async fn connect(url: &str) -> Result<SqlitePool> {
     let options = SqliteConnectOptions::from_str(url)?.create_if_missing(true);
     // Une seule connexion en mémoire, sinon chaque connexion verrait sa propre base vide.
     let max = if url.contains(":memory:") { 1 } else { 4 };
-    let pool = SqlitePoolOptions::new().max_connections(max).connect_with(options).await?;
+    let pool = SqlitePoolOptions::new()
+        .max_connections(max)
+        .connect_with(options)
+        .await?;
     migrate(&pool).await?;
     Ok(pool)
 }
@@ -132,12 +135,18 @@ pub async fn set_checkpoint(tx: &mut Transaction<'_, Sqlite>, cp: &Checkpoint) -
 }
 
 pub async fn clear_checkpoint(tx: &mut Transaction<'_, Sqlite>) -> Result<()> {
-    sqlx::query("DELETE FROM checkpoint").execute(&mut **tx).await?;
+    sqlx::query("DELETE FROM checkpoint")
+        .execute(&mut **tx)
+        .await?;
     Ok(())
 }
 
 /// Insertion idempotente : rejouer le même bloc ne crée pas de doublon.
-pub async fn insert_event(tx: &mut Transaction<'_, Sqlite>, e: &EventRow, block_hash: &str) -> Result<()> {
+pub async fn insert_event(
+    tx: &mut Transaction<'_, Sqlite>,
+    e: &EventRow,
+    block_hash: &str,
+) -> Result<()> {
     sqlx::query(
         "INSERT OR IGNORE INTO events
          (tx_hash, log_index, block_number, block_hash, kind, account, counterparty, assets, shares)
@@ -233,11 +242,17 @@ fn event_from_row(r: &sqlx::sqlite::SqliteRow) -> EventRow {
     }
 }
 
-const EVENT_COLUMNS: &str = "tx_hash, log_index, block_number, kind, account, counterparty, assets, shares";
+const EVENT_COLUMNS: &str =
+    "tx_hash, log_index, block_number, kind, account, counterparty, assets, shares";
 
 pub async fn latest_events(pool: &SqlitePool, limit: u32) -> Result<Vec<EventRow>> {
-    let sql = format!("SELECT {EVENT_COLUMNS} FROM events ORDER BY block_number DESC, log_index DESC LIMIT ?");
-    let rows = sqlx::query(&sql).bind(i64::from(limit)).fetch_all(pool).await?;
+    let sql = format!(
+        "SELECT {EVENT_COLUMNS} FROM events ORDER BY block_number DESC, log_index DESC LIMIT ?"
+    );
+    let rows = sqlx::query(&sql)
+        .bind(i64::from(limit))
+        .fetch_all(pool)
+        .await?;
     Ok(rows.iter().map(event_from_row).collect())
 }
 
@@ -254,7 +269,10 @@ pub async fn events_for(pool: &SqlitePool, account: &str, limit: u32) -> Result<
 }
 
 /// Montants (en texte décimal) des parts reçues et envoyées par une adresse.
-pub async fn transfer_values(pool: &SqlitePool, account: &str) -> Result<(Vec<String>, Vec<String>)> {
+pub async fn transfer_values(
+    pool: &SqlitePool,
+    account: &str,
+) -> Result<(Vec<String>, Vec<String>)> {
     let incoming = sqlx::query("SELECT value FROM share_transfers WHERE to_addr = ?")
         .bind(account)
         .fetch_all(pool)

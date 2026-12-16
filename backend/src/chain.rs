@@ -121,10 +121,19 @@ impl TryFrom<WireLog> for RawLog {
         let missing = |field: &str| anyhow!("journal sans {field} (bloc en attente ?)");
         Ok(Self {
             address: w.address.to_ascii_lowercase(),
-            topics: w.topics.into_iter().map(|t| t.to_ascii_lowercase()).collect(),
+            topics: w
+                .topics
+                .into_iter()
+                .map(|t| t.to_ascii_lowercase())
+                .collect(),
             data: w.data,
-            block_number: parse_quantity(&w.block_number.ok_or_else(|| missing("numéro de bloc"))?)?,
-            block_hash: w.block_hash.ok_or_else(|| missing("hash de bloc"))?.to_ascii_lowercase(),
+            block_number: parse_quantity(
+                &w.block_number.ok_or_else(|| missing("numéro de bloc"))?,
+            )?,
+            block_hash: w
+                .block_hash
+                .ok_or_else(|| missing("hash de bloc"))?
+                .to_ascii_lowercase(),
             tx_hash: w
                 .transaction_hash
                 .ok_or_else(|| missing("hash de transaction"))?
@@ -143,7 +152,10 @@ impl Chain for JsonRpc {
 
     async fn block_hash(&self, number: u64) -> Result<Option<String>> {
         let value = self
-            .request("eth_getBlockByNumber", json!([format!("0x{number:x}"), false]))
+            .request(
+                "eth_getBlockByNumber",
+                json!([format!("0x{number:x}"), false]),
+            )
             .await?;
         if value.is_null() {
             return Ok(None);
@@ -166,7 +178,10 @@ impl Chain for JsonRpc {
 
     async fn call(&self, to: &str, data: &str) -> Result<Vec<u8>> {
         let value = self
-            .request("eth_call", json!([{ "to": to, "data": format!("0x{data}") }, "latest"]))
+            .request(
+                "eth_call",
+                json!([{ "to": to, "data": format!("0x{data}") }, "latest"]),
+            )
             .await?;
         decode_hex(value.as_str().context("eth_call : texte attendu")?)
     }

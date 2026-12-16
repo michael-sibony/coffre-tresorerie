@@ -48,7 +48,10 @@ pub fn word_to_address(word: &str) -> Result<String> {
 pub fn data_words(data: &str) -> Result<Vec<U256>> {
     let bytes = decode_hex(data)?;
     if bytes.len() % 32 != 0 {
-        bail!("données de longueur {} : pas un multiple de 32", bytes.len());
+        bail!(
+            "données de longueur {} : pas un multiple de 32",
+            bytes.len()
+        );
     }
     Ok(bytes.chunks(32).map(U256::from_big_endian).collect())
 }
@@ -61,7 +64,10 @@ pub fn encode_u256(value: U256) -> String {
 
 pub fn decode_u256(bytes: &[u8]) -> Result<U256> {
     if bytes.len() < 32 {
-        bail!("réponse trop courte pour un uint256 : {} octets", bytes.len());
+        bail!(
+            "réponse trop courte pour un uint256 : {} octets",
+            bytes.len()
+        );
     }
     Ok(U256::from_big_endian(&bytes[..32]))
 }
@@ -117,13 +123,20 @@ mod tests {
     #[test]
     fn adresse_depuis_un_mot() {
         let word = "0x000000000000000000000000ab5801a7d398351b8be11c439e05c5b3259aec9b";
-        assert_eq!(word_to_address(word).unwrap(), "0xab5801a7d398351b8be11c439e05c5b3259aec9b");
+        assert_eq!(
+            word_to_address(word).unwrap(),
+            "0xab5801a7d398351b8be11c439e05c5b3259aec9b"
+        );
         assert!(word_to_address("0x1234").is_err());
     }
 
     #[test]
     fn mots_de_donnees() {
-        let data = format!("0x{}{}", encode_u256(U256::from(42u64)), encode_u256(U256::from(7u64)));
+        let data = format!(
+            "0x{}{}",
+            encode_u256(U256::from(42u64)),
+            encode_u256(U256::from(7u64))
+        );
         let words = data_words(&data).unwrap();
         assert_eq!(words, vec![U256::from(42u64), U256::from(7u64)]);
         assert!(data_words("0x12").is_err());

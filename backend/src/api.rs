@@ -23,7 +23,9 @@ pub struct AppState {
 }
 
 pub fn router(state: AppState) -> Router {
-    let cors = CorsLayer::new().allow_methods([Method::GET]).allow_origin(Any);
+    let cors = CorsLayer::new()
+        .allow_methods([Method::GET])
+        .allow_origin(Any);
     Router::new()
         .route("/health", get(health))
         .route("/vault", get(vault))
@@ -53,7 +55,10 @@ impl IntoResponse for ApiError {
             Self::NotReady(m) => (StatusCode::SERVICE_UNAVAILABLE, m),
             Self::Internal(err) => {
                 tracing::error!(erreur = %err, "erreur interne");
-                (StatusCode::INTERNAL_SERVER_ERROR, "erreur interne".to_string())
+                (
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "erreur interne".to_string(),
+                )
             }
         };
         (status, Json(json!({ "erreur": message }))).into_response()
@@ -144,7 +149,9 @@ struct EventView {
 
 fn view(e: EventRow, state: Option<&VaultState>) -> EventView {
     let (asset_dec, share_dec) = state.map_or((0, 0), |s| (s.asset_decimals, s.share_decimals));
-    let fmt = |v: &str, dec: u32| U256::from_dec_str(v).map_or_else(|_| v.to_string(), |n| format_units(n, dec));
+    let fmt = |v: &str, dec: u32| {
+        U256::from_dec_str(v).map_or_else(|_| v.to_string(), |n| format_units(n, dec))
+    };
     EventView {
         montant: fmt(&e.assets, asset_dec),
         parts: e.shares.as_deref().map(|v| fmt(v, share_dec)),
@@ -156,11 +163,16 @@ fn view(e: EventRow, state: Option<&VaultState>) -> EventView {
     }
 }
 
-async fn events(State(s): State<AppState>, Query(q): Query<EventsQuery>) -> ApiResult<Vec<EventView>> {
+async fn events(
+    State(s): State<AppState>,
+    Query(q): Query<EventsQuery>,
+) -> ApiResult<Vec<EventView>> {
     let limit = q.limit.unwrap_or(20).clamp(1, 200);
     let state = db::vault_state(&s.pool).await?;
     let rows = db::latest_events(&s.pool, limit).await?;
-    Ok(Json(rows.into_iter().map(|e| view(e, state.as_ref())).collect()))
+    Ok(Json(
+        rows.into_iter().map(|e| view(e, state.as_ref())).collect(),
+    ))
 }
 
 #[derive(Serialize)]
@@ -178,13 +190,20 @@ fn sum(values: &[String]) -> U256 {
         .fold(U256::zero(), |acc, v| acc.saturating_add(v))
 }
 
-async fn position(State(s): State<AppState>, Path(address): Path<String>) -> ApiResult<PositionView> {
+async fn position(
+    State(s): State<AppState>,
+    Path(address): Path<String>,
+) -> ApiResult<PositionView> {
     let address = normalize_address(&address).map_err(|e| ApiError::BadRequest(e.to_string()))?;
     let state = db::vault_state(&s.pool).await?;
     let (incoming, outgoing) = db::transfer_values(&s.pool, &address).await?;
     let shares = sum(&incoming).saturating_sub(sum(&outgoing));
     let (asset_dec, share_dec, value) = match &state {
-        Some(st) => (st.asset_decimals, st.share_decimals, shares_to_assets(shares, st)),
+        Some(st) => (
+            st.asset_decimals,
+            st.share_decimals,
+            shares_to_assets(shares, st),
+        ),
         None => (0, 0, U256::zero()),
     };
     let operations = db::events_for(&s.pool, &address, 50)

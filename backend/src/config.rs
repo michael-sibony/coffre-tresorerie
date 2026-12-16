@@ -23,7 +23,9 @@ fn var(name: &str) -> Result<String> {
 
 fn var_or<T: std::str::FromStr>(name: &str, default: T) -> Result<T> {
     match std::env::var(name) {
-        Ok(v) => v.parse().map_err(|_| anyhow::anyhow!("{name} : valeur invalide « {v} »")),
+        Ok(v) => v
+            .parse()
+            .map_err(|_| anyhow::anyhow!("{name} : valeur invalide « {v} »")),
         Err(_) => Ok(default),
     }
 }

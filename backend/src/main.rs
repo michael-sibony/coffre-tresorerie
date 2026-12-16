@@ -10,7 +10,9 @@ use tracing_subscriber::EnvFilter;
 #[tokio::main]
 async fn main() -> Result<()> {
     tracing_subscriber::fmt()
-        .with_env_filter(EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info")))
+        .with_env_filter(
+            EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info")),
+        )
         .init();
 
     let cfg = Config::from_env()?;
@@ -29,7 +31,11 @@ async fn main() -> Result<()> {
     let listener = tokio::net::TcpListener::bind(&cfg.listen).await?;
     info!(adresse = %cfg.listen, coffre = %cfg.indexer.vault, "API démarrée");
 
-    let indexer = Indexer::new(JsonRpc::new(cfg.rpc_url.clone())?, pool, cfg.indexer.clone());
+    let indexer = Indexer::new(
+        JsonRpc::new(cfg.rpc_url.clone())?,
+        pool,
+        cfg.indexer.clone(),
+    );
     let server = axum::serve(listener, api::router(state));
 
     tokio::select! {
