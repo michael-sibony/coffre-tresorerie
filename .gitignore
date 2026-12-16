@@ -1,0 +1,21 @@
+# Secrets : jamais dans le dépôt
+.secrets/
+.env
+*.key
+
+# Contrats
+contracts/lib/
+contracts/out/
+contracts/cache/
+contracts/broadcast/*/31337/
+
+# Backend
+backend/target/
+backend/data/
+
+# Site
+web/node_modules/
+web/.next/
+web/.vercel/
+web/next-env.d.ts
+.vercel/
