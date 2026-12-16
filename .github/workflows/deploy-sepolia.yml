@@ -21,7 +21,6 @@ jobs:
         working-directory: contracts
     env:
       SEPOLIA_RPC_URL: https://ethereum-sepolia-rpc.publicnode.com
-      DEPLOYER_PRIVATE_KEY: ${{ secrets.DEPLOYER_PRIVATE_KEY }}
       TIMELOCK_DELAY: ${{ inputs.timelock_delay }}
     steps:
       - uses: actions/checkout@v4
@@ -30,6 +29,16 @@ jobs:
           version: stable
       - run: ./deps.sh
       - run: forge test
+      - name: Clé de déploiement
+        env:
+          RAW_KEY: ${{ secrets.DEPLOYER_PRIVATE_KEY }}
+        run: |
+          k=$(printf '%s' "$RAW_KEY" | tr -d '[:space:]')
+          [ -n "$k" ] || { echo "secret DEPLOYER_PRIVATE_KEY absent"; exit 1; }
+          echo "::add-mask::$k"
+          echo "DEPLOYER_PRIVATE_KEY=$k" >> "$GITHUB_ENV"
+          echo "Adresse de déploiement : $(cast wallet address "$k")"
+          echo "Solde : $(cast balance --ether "$(cast wallet address "$k")" --rpc-url "$SEPOLIA_RPC_URL") ETH"
       - name: Déploiement
         run: forge script script/Deploy.s.sol --rpc-url "$SEPOLIA_RPC_URL" --broadcast --slow
       - name: Vérification du code source sur Sourcify
@@ -49,7 +58,8 @@ jobs:
         run: |
           git config user.name "Michael Sibony"
           git config user.email "207938772+michael-sibony@users.noreply.github.com"
-          git add deployments/11155111.json
+          cp deployments/11155111.json ../web/src/config/deployment.json
+          git add deployments/11155111.json ../web/src/config/deployment.json
           git commit -m "Enregistre les adresses du déploiement Sepolia"
           git push
       - uses: actions/upload-artifact@v4
